@@ -1,0 +1,36 @@
+# ---------- Private: never upload ----------
+
+# Real n8n exports contain my email, Google Sheet ID and credential IDs.
+# Only the cleaned *.example.json version is shared.
+n8n/workflows/*
+!n8n/workflows/*.example.json
+
+# Passwords, keys and tokens (none in this project now, but just in case)
+.env
+.env.*
+!.env.example
+client_secret*.json
+credentials*.json
+*.pem
+*.key
+
+# Google Sheet downloads (purchase prices, wear history)
+*.csv
+*.xlsx
+
+# ---------- Photos: not mine to publish ----------
+# Only the placeholder drawings are shared.
+dashboard/images/watches/*
+!dashboard/images/watches/placeholder.svg
+dashboard/images/casebacks/*
+!dashboard/images/casebacks/placeholder.svg
+
+# ---------- My own notes, sample page and test images ----------
+docs/*
+
+# ---------- Computer and editor files ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+*.log

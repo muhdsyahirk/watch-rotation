@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Watch of the Day</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Jost:wght@300;400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <!-- Hero: your caseback photos, moving slowly and changing in turn (see startHero in app.js). -->
+    <header class="hero">
+      <div id="hero-photos" class="hero-photos"></div>
+      <div class="hero-text">
+        <p class="eyebrow">Adik's Watch of the Day</p>
+        <h1 id="date">
+          &nbsp;<span class="skel bone line date" aria-hidden="true"></span>
+        </h1>
+        <p id="summary" class="summary"></p>
+      </div>
+    </header>
+
+    <main class="page">
+      <p id="status" class="status" role="status"></p>
+
+      <!-- Shown only when today's watch is already logged -->
+      <section id="worn-today" class="worn-today" hidden></section>
+
+      <!-- Hidden once a watch is logged. "Change watch" opens it again.
+         The .skel parts are the loading skeleton. app.js replaces them with real data. -->
+      <div id="picker">
+        <section>
+          <h2 class="section-title">Today's suggestions</h2>
+          <div id="suggestions" class="suggestions">
+            <div class="card skel" aria-hidden="true">
+              <div class="card-img bone"></div>
+              <div class="bone line short"></div>
+              <div class="bone line title"></div>
+              <div class="bone line"></div>
+              <div class="bone line"></div>
+              <div class="bone line button"></div>
+            </div>
+            <div class="card skel" aria-hidden="true">
+              <div class="card-img bone"></div>
+              <div class="bone line short"></div>
+              <div class="bone line title"></div>
+              <div class="bone line"></div>
+              <div class="bone line"></div>
+              <div class="bone line button"></div>
+            </div>
+            <div class="card skel" aria-hidden="true">
+              <div class="card-img bone"></div>
+              <div class="bone line short"></div>
+              <div class="bone line title"></div>
+              <div class="bone line"></div>
+              <div class="bone line"></div>
+              <div class="bone line button"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="other">
+          <label for="other-select" class="eyebrow"
+            >Wearing something else?</label
+          >
+          <div class="other-row">
+            <select id="other-select">
+              <option class="skel" value="">Loading…</option>
+            </select>
+            <button id="other-btn" class="btn" type="button">Wear this</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="grid">
+        <section class="panel">
+          <h2 class="section-title">Weather</h2>
+          <ul id="weather" class="list">
+            <li class="skel" aria-hidden="true">
+              <span class="bone line"></span>
+            </li>
+            <li class="skel" aria-hidden="true">
+              <span class="bone line"></span>
+            </li>
+            <li class="skel" aria-hidden="true">
+              <span class="bone line"></span>
+            </li>
+          </ul>
+        </section>
+        <section class="panel">
+          <h2 class="section-title">Today's events</h2>
+          <ul id="events" class="list">
+            <li class="skel" aria-hidden="true">
+              <span class="bone line"></span>
+            </li>
+            <li class="skel" aria-hidden="true">
+              <span class="bone line"></span>
+            </li>
+            <li class="skel" aria-hidden="true">
+              <span class="bone line"></span>
+            </li>
+          </ul>
+        </section>
+        <section class="panel">
+          <h2 class="section-title">Service</h2>
+          <ul id="service" class="list">
+            <li class="skel" aria-hidden="true">
+              <span class="bone line"></span>
+            </li>
+            <li class="skel" aria-hidden="true">
+              <span class="bone line"></span>
+            </li>
+            <li class="skel" aria-hidden="true">
+              <span class="bone line"></span>
+            </li>
+          </ul>
+        </section>
+        <section class="panel">
+          <h2 class="section-title">Power reserve</h2>
+          <ul id="power" class="list">
+            <li class="skel" aria-hidden="true">
+              <span class="bone line"></span>
+            </li>
+            <li class="skel" aria-hidden="true">
+              <span class="bone line"></span>
+            </li>
+            <li class="skel" aria-hidden="true">
+              <span class="bone line"></span>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <!-- Built from the log. Hidden until n8n sends "history". -->
+      <div id="insights" class="insights" hidden>
+        <section class="panel">
+          <h2 class="section-title">Wear calendar</h2>
+          <div class="cal-head">
+            <button
+              id="cal-prev"
+              class="cal-nav"
+              type="button"
+              aria-label="Previous month"
+            >
+              ‹
+            </button>
+            <p id="cal-month" class="cal-month" aria-live="polite"></p>
+            <button
+              id="cal-next"
+              class="cal-nav"
+              type="button"
+              aria-label="Next month"
+            >
+              ›
+            </button>
+          </div>
+          <div id="cal-grid" class="cal-grid"></div>
+          <p id="cal-detail" class="cal-detail" role="status"></p>
+        </section>
+        <div>
+          <section class="panel neglected-panel">
+            <h2 class="section-title">Neglected watch</h2>
+            <div id="neglected"></div>
+          </section>
+          <section class="panel">
+            <h2 class="section-title">Your stats</h2>
+            <ul id="stats" class="list"></ul>
+          </section>
+        </div>
+      </div>
+
+      <section class="panel">
+        <h2 class="section-title">Rotation</h2>
+        <table class="rotation">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Watch</th>
+              <th>Status</th>
+              <th>Worn</th>
+              <th>Last worn</th>
+            </tr>
+          </thead>
+          <tbody id="rotation">
+            <tr class="skel" aria-hidden="true">
+              <td colspan="5"><span class="bone line"></span></td>
+            </tr>
+            <tr class="skel" aria-hidden="true">
+              <td colspan="5"><span class="bone line"></span></td>
+            </tr>
+            <tr class="skel" aria-hidden="true">
+              <td colspan="5"><span class="bone line"></span></td>
+            </tr>
+            <tr class="skel" aria-hidden="true">
+              <td colspan="5"><span class="bone line"></span></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+
+    <!-- One suggestion card. app.js copies this for each of the top 3 watches. -->
+    <template id="card-tpl">
+      <article class="card">
+        <div class="card-img"><img alt="" loading="lazy" /></div>
+        <p class="eyebrow rank"></p>
+        <h3 class="card-name"></h3>
+        <p class="card-ref"></p>
+        <div class="match">
+          <span class="match-num"></span><span class="eyebrow">match</span>
+        </div>
+        <div class="bar"><span></span></div>
+        <ul class="reasons"></ul>
+        <button class="btn" type="button">Wear this</button>
+      </article>
+    </template>
+
+    <script src="js/app.js"></script>
+  </body>
+</html>

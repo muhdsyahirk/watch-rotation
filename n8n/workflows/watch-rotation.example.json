@@ -1,0 +1,566 @@
+{
+  "name": "Watch Rotation",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. Read: suggest a watch\nGET /webhook/watch. Never writes to the sheet.",
+        "height": 300,
+        "width": 1580,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -120
+      ],
+      "id": "4bc76596-9245-496a-9b88-747e4cd91ff8",
+      "name": "Note Read"
+    },
+    {
+      "parameters": {
+        "content": "## 2. Write: log the watch\nPOST /webhook/wear. Asks chain 1 for the picks, then adds a row to the log.",
+        "height": 410,
+        "width": 1580,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        190
+      ],
+      "id": "35437e63-f961-45c9-a068-db6e447a294e",
+      "name": "Note Write"
+    },
+    {
+      "parameters": {
+        "path": "watch",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:8088"
+        }
+      },
+      "id": "fdb4712c-531e-4003-9aa7-adab38dcd3ab",
+      "name": "Open Dashboard",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "67e573c2-6b2a-4b8b-bfff-844322d708a0"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "collection"
+        },
+        "options": {}
+      },
+      "id": "cbb5c358-a01c-4cfb-9af0-728a2fdf32f9",
+      "name": "Read Collection",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "log"
+        },
+        "options": {}
+      },
+      "id": "d71e2db7-ff58-4455-8867-592835d32917",
+      "name": "Read Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "url": "https://api.open-meteo.com/v1/forecast",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "latitude",
+              "value": "3.139"
+            },
+            {
+              "name": "longitude",
+              "value": "101.6869"
+            },
+            {
+              "name": "daily",
+              "value": "precipitation_probability_max,temperature_2m_max,apparent_temperature_max"
+            },
+            {
+              "name": "timezone",
+              "value": "Asia/Kuala_Lumpur"
+            },
+            {
+              "name": "forecast_days",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7d116d2b-fde1-4215-b5d3-9a85e647fdae",
+      "name": "Get Weather",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        656,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_CALENDAR_ID"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $now.setZone('Asia/Kuala_Lumpur').startOf('day').toISO() }}",
+        "timeMax": "={{ $now.setZone('Asia/Kuala_Lumpur').endOf('day').toISO() }}",
+        "options": {}
+      },
+      "id": "3d37860d-acb6-4378-8dc3-89d7d872a3a2",
+      "name": "Get Calendar Events",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        880,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Pick Watch — JSON version =====\n// Scores every eligible watch for today and returns JSON for the dashboard.\n// This node is READ-ONLY: it never writes to the sheet.\n// Logging is done later by the separate \"Wear this\" (POST) webhook.\n\n// ---------- settings ----------\nconst CONFIG = {\n  INCLUDE_SAMPLES: true, // true = wishlist (\"Sample\") watches can be picked (good for testing)\n  RAIN_PROB: 60, // % rain probability that counts as a rainy day\n  HOT_FEELS: 34, // \"feels like\" max temp (°C) that counts as a hot day\n  SERVICE_WARN_DAYS: 90, // warn this many days before a service is due\n  TOP_N: 3, // how many suggestions the dashboard shows\n  IMAGE_DIR: \"images/watches/\", // the dashboard looks for <ID>.jpg here\n};\n\n// Every point value lives here, so the \"max possible score\" always matches the rules.\nconst PTS = {\n  SWIM_SAFE: 5,\n  DRESS: 6,\n  NOT_DRESS: -2,\n  GMT: 6,\n  TOUGH_TRAVEL: 2,\n  ACTIVE_ROLE: 4,\n  ACTIVE_LEATHER: -3,\n  RAIN_NO_LEATHER: 2,\n  RAIN_LEATHER: -4,\n  RAIN_WR100: 1,\n  HOT_MICROADJUST: 2,\n  HOT_LIGHT: 1,\n  HOT_LEATHER: -2,\n  NEVER_WORN: 10,\n  ROTATION_MAX_DAYS: 30,\n  ROTATION_DIVISOR: 3,\n  WORN_YESTERDAY: -100,\n};\n\nconst TZ = \"Asia/Kuala_Lumpur\";\nconst now = $now.setZone(TZ);\nconst today = now.toFormat(\"yyyy-MM-dd\");\nconst yesterday = now.minus({ days: 1 }).toFormat(\"yyyy-MM-dd\");\n\n// ---------- helpers ----------\nfunction parseDate(v) {\n  if (v === undefined || v === null || v === \"\") return null;\n  if (typeof v === \"number\")\n    return new Date(Date.UTC(1899, 11, 30) + v * 86400000); // Sheets serial number\n  const s = String(v).trim();\n  let m;\n  if ((m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/)))\n    return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); // yyyy-mm-dd\n  if ((m = s.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/)))\n    return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); // d/m/yyyy\n  return null;\n}\nconst iso = (d) => (d ? d.toISOString().slice(0, 10) : \"\");\nconst todayD = parseDate(today);\nconst daysBetween = (a, b) => Math.round((b - a) / 86400000);\nconst yes = (v) =>\n  String(v || \"\")\n    .trim()\n    .toUpperCase()\n    .startsWith(\"Y\");\nconst num = (v) => {\n  const n = parseFloat(String(v ?? \"\").replace(/,/g, \"\"));\n  return isNaN(n) ? null : n;\n};\nconst has = (v, word) =>\n  String(v || \"\")\n    .toLowerCase()\n    .includes(word.toLowerCase());\nconst statusOf = (w) => String(w.Status || \"\").trim();\nconst isEligible = (w) =>\n  statusOf(w) === \"Available\" ||\n  (CONFIG.INCLUDE_SAMPLES && statusOf(w) === \"Sample\");\n\n// The watch details the dashboard needs (same shape everywhere).\nconst card = (w) => ({\n  id: w.ID,\n  name: `${w.Brand || \"\"} ${w.Nickname || w.Reference || \"\"}`.trim(),\n  brand: w.Brand || \"\",\n  reference: w.Reference || \"\",\n  nickname: w.Nickname || \"\",\n  role: w.Role || \"\",\n  status: statusOf(w),\n  movement: w.Movement || \"\",\n  powerReserveH: num(w[\"Power Reserve (h)\"]),\n  image: `${CONFIG.IMAGE_DIR}${w.ID}.jpg`,\n});\n\n// ---------- inputs ----------\nconst watches = $(\"Read Collection\")\n  .all()\n  .map((i) => i.json)\n  .filter((w) => w.ID);\nconst log = $(\"Read Log\")\n  .all()\n  .map((i) => i.json)\n  .filter((r) => r.Date && r[\"Watch ID\"])\n  .map((r) => ({ ...r, _date: iso(parseDate(r.Date)) }));\nconst wx = $(\"Get Weather\").first().json || {};\nconst events = $(\"Get Calendar Events\")\n  .all()\n  .map((i) => i.json)\n  .filter((e) => e.summary);\n\n// ---------- weather ----------\nconst rainProb = wx.daily?.precipitation_probability_max?.[0] ?? 0;\nconst feels = wx.daily?.apparent_temperature_max?.[0] ?? null;\nconst tmax = wx.daily?.temperature_2m_max?.[0] ?? null;\nconst isRain = rainProb >= CONFIG.RAIN_PROB;\nconst isHot = feels !== null && feels >= CONFIG.HOT_FEELS;\n\n// ---------- calendar -> needs ----------\nconst RULES = [\n  {\n    re: /interview|wedding|dinner|\\bdate\\b|formal|majlis|kenduri|presentation/i,\n    need: \"Dress\",\n    label: \"formal event\",\n  },\n  {\n    re: /flight|travel|trip|airport|overseas/i,\n    need: \"Travel\",\n    label: \"travel\",\n  },\n  {\n    re: /hike|hiking|gym|\\brun\\b|futsal|badminton|\\bsports?\\b/i,\n    need: \"Active\",\n    label: \"active day\",\n  },\n  {\n    re: /swim|beach|\\bpool\\b|snorkel|\\bdive\\b/i,\n    need: \"Swim\",\n    label: \"water activity\",\n  },\n];\nconst needs = new Set();\nconst eventList = events.map((e) => {\n  const tags = RULES.filter((r) => r.re.test(e.summary));\n  tags.forEach((r) => needs.add(r.need));\n  return {\n    summary: e.summary,\n    start: e.start?.dateTime || e.start?.date || \"\",\n    tags: tags.map((r) => r.label),\n  };\n});\n\n// ---------- max possible score for TODAY's conditions ----------\n// Best case for each active condition. Used for match % = score ÷ maxScore.\nlet maxScore = Math.max(\n  PTS.NEVER_WORN,\n  PTS.ROTATION_MAX_DAYS / PTS.ROTATION_DIVISOR,\n);\nif (needs.has(\"Swim\")) maxScore += PTS.SWIM_SAFE;\nif (needs.has(\"Dress\")) maxScore += PTS.DRESS;\nif (needs.has(\"Travel\")) maxScore += Math.max(PTS.GMT, PTS.TOUGH_TRAVEL); // GMT and \"tough\" don't stack\nif (needs.has(\"Active\")) maxScore += PTS.ACTIVE_ROLE;\nif (isRain) maxScore += PTS.RAIN_NO_LEATHER + PTS.RAIN_WR100;\nif (isHot) maxScore += PTS.HOT_MICROADJUST + PTS.HOT_LIGHT;\n\n// ---------- wear history ----------\nconst lastWorn = {},\n  lastWornAt = {},\n  timesWorn = {};\nconst lastBeforeToday = {}; // used for scoring, so the picks don't change after you log a watch\nfor (const r of log) {\n  const id = r[\"Watch ID\"];\n  timesWorn[id] = (timesWorn[id] || 0) + 1;\n  if (!lastWorn[id] || r._date >= lastWorn[id]) {\n    // same day twice: the later row wins\n    lastWorn[id] = r._date;\n    lastWornAt[id] = r[\"Worn At\"] || null;\n  }\n  if (r._date < today && r._date > (lastBeforeToday[id] || \"\"))\n    lastBeforeToday[id] = r._date;\n}\nconst yesterdayIds = new Set(\n  log.filter((r) => r._date === yesterday).map((r) => r[\"Watch ID\"]),\n);\nconst todayRows = log.filter((r) => r._date === today);\nconst lastToday = todayRows[todayRows.length - 1] || null; // if you changed your mind, the last row wins\n\n// ---------- scoring ----------\nconst eligible = watches.filter(isEligible);\nconst scored = [];\nfor (const w of eligible) {\n  const wr = num(w[\"Water Resistance (m)\"]) ?? 0;\n  const strap = String(w[\"Strap Material\"] || \"\");\n  const leather = has(strap, \"leather\") || has(strap, \"nubuck\");\n  const weight = num(w[\"Weight (g)\"]);\n  let score = 0;\n  const pros = [],\n    cons = [];\n\n  if (needs.has(\"Swim\")) {\n    if (wr < 100 || !yes(w[\"Screw-down Crown\"]) || leather) continue; // hard rule: skip this watch\n    score += PTS.SWIM_SAFE;\n    pros.push(\"safe for swimming\");\n  }\n  if (needs.has(\"Dress\")) {\n    if (has(w.Role, \"Dress\")) {\n      score += PTS.DRESS;\n      pros.push(\"dressy for your event\");\n    } else {\n      score += PTS.NOT_DRESS;\n      cons.push(\"not a dress watch\");\n    }\n  }\n  if (needs.has(\"Travel\")) {\n    if (has(w.Complications, \"GMT\") || has(w.Role, \"GMT\")) {\n      score += PTS.GMT;\n      pros.push(\"GMT for travel\");\n    } else if (!leather && wr >= 100) {\n      score += PTS.TOUGH_TRAVEL;\n      pros.push(\"tough enough for travel\");\n    }\n  }\n  if (needs.has(\"Active\")) {\n    if ([\"Sport\", \"Diver\", \"Field\"].some((r) => has(w.Role, r))) {\n      score += PTS.ACTIVE_ROLE;\n      pros.push(\"built for activity\");\n    }\n    if (leather) {\n      score += PTS.ACTIVE_LEATHER;\n      cons.push(\"leather strap on an active day\");\n    }\n  }\n  if (isRain) {\n    if (leather) {\n      score += PTS.RAIN_LEATHER;\n      cons.push(\"leather in the rain\");\n    } else {\n      score += PTS.RAIN_NO_LEATHER;\n      pros.push(\"no leather in the rain\");\n    }\n    if (wr >= 100) score += PTS.RAIN_WR100;\n  }\n  if (isHot) {\n    if (leather) {\n      score += PTS.HOT_LEATHER;\n      cons.push(\"leather on a hot day\");\n    }\n    if (yes(w.Microadjust)) {\n      score += PTS.HOT_MICROADJUST;\n      pros.push(\"microadjust for hot wrists\");\n    }\n    if (weight !== null && weight <= 130) score += PTS.HOT_LIGHT;\n  }\n\n  // rotation\n  const lw = lastBeforeToday[w.ID];\n  const daysSince = lw ? daysBetween(parseDate(lw), todayD) : null;\n  if (yesterdayIds.has(w.ID)) {\n    score += PTS.WORN_YESTERDAY;\n    cons.push(\"worn yesterday\");\n  } else if (daysSince === null) {\n    score += PTS.NEVER_WORN;\n    pros.push(\"never worn yet\");\n  } else {\n    score += Math.min(daysSince, PTS.ROTATION_MAX_DAYS) / PTS.ROTATION_DIVISOR;\n    if (daysSince >= 7) pros.push(`not worn for ${daysSince} days`);\n  }\n\n  const match = Math.round(\n    (Math.min(Math.max(score, 0), maxScore) / maxScore) * 100,\n  );\n  scored.push({\n    w,\n    score: Math.round(score * 10) / 10,\n    match,\n    pros,\n    cons,\n    daysSince,\n  });\n}\n\n// Highest score first. Ties: longest unworn first, then by ID so the order is stable.\nconst unworn = (d) => (d === null ? Infinity : d);\nscored.sort(\n  (a, b) =>\n    b.score - a.score ||\n    unworn(b.daysSince) - unworn(a.daysSince) ||\n    String(a.w.ID).localeCompare(String(b.w.ID)),\n);\n\nconst top = scored.slice(0, CONFIG.TOP_N).map((s, i) => ({\n  rank: i + 1,\n  ...card(s.w),\n  score: s.score,\n  match: s.match,\n  pros: s.pros,\n  cons: s.cons,\n  daysSince: s.daysSince,\n}));\n\n// ---------- what you're wearing today (if already logged) ----------\nlet wornToday = null;\nif (lastToday) {\n  const w = watches.find((x) => x.ID === lastToday[\"Watch ID\"]);\n  wornToday = {\n    ...(w\n      ? card(w)\n      : { id: lastToday[\"Watch ID\"], name: lastToday[\"Watch ID\"] }),\n    pickedByN8n: yes(lastToday[\"Picked by n8n (Y/N)\"]),\n    wornAt: lastToday[\"Worn At\"] || null, // new log column, filled by the \"Wear this\" webhook\n  };\n}\n\n// ---------- collection health ----------\nconst service = [];\nfor (const w of watches) {\n  if (statusOf(w) === \"Sample\") continue; // wishlist watches don't need servicing\n  const base =\n    parseDate(w[\"Last Service Date\"]) || parseDate(w[\"Purchase Date\"]);\n  const yrs = num(w[\"Service Interval (yrs)\"]);\n  if (base && yrs) {\n    const due = new Date(base);\n    due.setUTCFullYear(due.getUTCFullYear() + Math.floor(yrs));\n    const left = daysBetween(todayD, due);\n    service.push({\n      ...card(w),\n      due: iso(due),\n      daysLeft: left,\n      level:\n        left < 0 ? \"overdue\" : left <= CONFIG.SERVICE_WARN_DAYS ? \"soon\" : \"ok\",\n    });\n  }\n}\nservice.sort((a, b) => a.daysLeft - b.daysLeft);\n\n// ---------- power reserve ----------\n// Every mechanical watch in the log, with its expected stop time (Worn At + power reserve).\nconst power = [];\nfor (const w of watches) {\n  const pr = num(w[\"Power Reserve (h)\"]);\n  if (!pr || !lastWorn[w.ID] || has(w.Movement, \"quartz\")) continue;\n  const start = Date.parse(lastWornAt[w.ID] || \"\");\n  power.push({\n    ...card(w),\n    stopsAt: isNaN(start) ? null : new Date(start + pr * 3600000).toISOString(),\n  });\n}\npower.sort((a, b) =>\n  String(b.stopsAt || \"\").localeCompare(String(a.stopsAt || \"\")),\n); // longest-running first\n\nconst rotation = watches.map((w) => {\n  const lw = lastWorn[w.ID];\n  return {\n    ...card(w),\n    timesWorn: timesWorn[w.ID] || 0,\n    lastWorn: lw || null,\n    daysSince: lw ? daysBetween(parseDate(lw), todayD) : null,\n  };\n});\n\n// Every wear, oldest first (for the wear calendar and stats).\n// The sort is stable, so two watches on the same day keep their log order.\nconst history = log\n  .filter((r) => r._date)\n  .map((r) => ({\n    date: r._date,\n    id: r[\"Watch ID\"],\n    pickedByN8n: yes(r[\"Picked by n8n (Y/N)\"]),\n  }))\n  .sort((a, b) => a.date.localeCompare(b.date));\n\n// ---------- output ----------\nreturn [\n  {\n    json: {\n      generatedAt: now.toISO(),\n      date: today,\n      dateLabel: now.toFormat(\"cccc, d LLL yyyy\"),\n      weather: { rainProb, tmax, feels, isRain, isHot },\n      events: eventList,\n      conditions: [...needs],\n      maxScore,\n      topPickId: top[0]?.id || null, // the \"Wear this\" webhook uses this for Picked by n8n = Y/N\n      top,\n      wornToday,\n      choices: eligible.map(card).sort((a, b) => a.name.localeCompare(b.name)), // \"Wearing something else?\" dropdown\n      service,\n      power,\n      rotation,\n      history,\n    },\n  },\n];\n"
+      },
+      "id": "046b9ce3-11d1-4638-a466-dd2832e9188f",
+      "name": "Pick Watch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "e92dec35-d59f-4a64-b7e4-597830b0fc43",
+      "name": "Show Dashboard",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1328,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wear",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:8088"
+        }
+      },
+      "id": "cd302240-7be6-405d-8936-918f15147dc0",
+      "name": "Wear Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        400
+      ],
+      "webhookId": "bcdc6ded-9623-4416-bab7-08b9571fa870"
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:5678/webhook/watch",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "50511bd4-a1c6-4c5b-b5b3-0980b712060b",
+      "name": "Get Today's Picks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Check Request (\"Wear this\") =====\n// Decides whether the clicked watch may be logged, and builds the log row.\n// The browser only sends { watchId }. Everything else is decided here.\n\nconst TZ = 'Asia/Kuala_Lumpur';\nconst now = $now.setZone(TZ);\n\nconst request = $('Wear Webhook').first().json;\nconst picks = $(\"Get Today's Picks\").first().json; // same JSON the dashboard uses\n\n// One output shape for every case. The Respond node sends `status` and `reply`.\nconst answer = (status, reply, row = null) =>\n  [{ json: { shouldLog: row !== null, status, reply, row } }];\n\n// ---------- 1. check the request ----------\nconst type = String(request.headers?.['content-type'] || '').toLowerCase();\nif (!type.startsWith('application/json')) {\n  return answer(415, { ok: false, error: 'Send JSON.' }); // blocks plain HTML forms on other sites\n}\n\nconst watchId = request.body?.watchId;\nif (typeof watchId !== 'string') {\n  return answer(400, { ok: false, error: 'watchId is missing.' });\n}\n\nconst watch = (picks.choices || []).find(w => w.id === watchId); // allowlist: eligible watches only\nif (!watch) {\n  return answer(400, { ok: false, error: 'This watch is not available.' });\n}\n\n// ---------- 2. same watch clicked twice today? ----------\nif (picks.wornToday?.id === watchId) {\n  return answer(200, { ok: true, alreadyLogged: true, watchId, name: watch.name, wornAt: picks.wornToday.wornAt });\n}\n\n// ---------- 3. build the log row ----------\n// Text starting with = + - @ could run as a formula in Google Sheets.\n// A leading apostrophe tells Sheets \"this is only text\".\nconst safeText = s => (/^\\s*[=+\\-@]/.test(s) ? `'${s}` : s);\n\nconst { rainProb, feels } = picks.weather || {};\nconst wornAt = now.toISO();\n\n// The keys must match the headers in the `log` tab exactly.\nconst row = {\n  'Date': now.toFormat('yyyy-MM-dd'),\n  'Watch ID': watch.id,\n  'Picked by n8n (Y/N)': watch.id === picks.topPickId ? 'Y' : 'N',\n  'Weather': `Rain ${rainProb ?? '?'}%, feels ${feels ?? '?'}°C`,\n  'Event': safeText((picks.events || []).map(e => e.summary).join(', ')),\n  'Notes': '',\n  'Worn At': wornAt,\n};\n\nreturn answer(200, { ok: true, alreadyLogged: false, watchId, name: watch.name, wornAt }, row);\n"
+      },
+      "id": "789596ff-2024-4f6f-9554-4de6b5e7edb6",
+      "name": "Check Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.shouldLog }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "338db647-2ccd-4b98-b1b9-a6ea25335761",
+      "name": "Should Log?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        656,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keep only the row, so its keys match the log headers\nreturn [{ json: $input.first().json.row }];"
+      },
+      "id": "5192e140-7617-4ae7-8fd6-33814b0b4f89",
+      "name": "Build Log Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Watch ID",
+              "displayName": "Watch ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Picked by n8n (Y/N)",
+              "displayName": "Picked by n8n (Y/N)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Weather",
+              "displayName": "Weather",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Event",
+              "displayName": "Event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Worn At",
+              "displayName": "Worn At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "9811444d-7f63-4ff6-b7c3-baaf0448f92c",
+      "name": "Append to Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1104,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Check Request').first().json.reply) }}",
+        "options": {
+          "responseCode": "={{ $('Check Request').first().json.status }}"
+        }
+      },
+      "id": "55a6d394-f0e8-4ab3-aa3c-810b2cf12602",
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1328,
+        400
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Open Dashboard": {
+      "main": [
+        [
+          {
+            "node": "Read Collection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Collection": {
+      "main": [
+        [
+          {
+            "node": "Read Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Log": {
+      "main": [
+        [
+          {
+            "node": "Get Weather",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Weather": {
+      "main": [
+        [
+          {
+            "node": "Get Calendar Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Calendar Events": {
+      "main": [
+        [
+          {
+            "node": "Pick Watch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Watch": {
+      "main": [
+        [
+          {
+            "node": "Show Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wear Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get Today's Picks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Today's Picks": {
+      "main": [
+        [
+          {
+            "node": "Check Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Request": {
+      "main": [
+        [
+          {
+            "node": "Should Log?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Log?": {
+      "main": [
+        [
+          {
+            "node": "Build Log Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Log Row": {
+      "main": [
+        [
+          {
+            "node": "Append to Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append to Log": {
+      "main": [
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "tags": []
+}

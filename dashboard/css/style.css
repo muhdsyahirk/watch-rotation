@@ -1,0 +1,604 @@
+/* ===== Watch of the Day — "Classic & quiet" ===== */
+
+:root {
+  --ivory: #f7f3ea; /* page background */
+  --paper: #fffdf8; /* cards */
+  --ink: #221e18; /* main text */
+  --muted: #7d7568; /* secondary text */
+  --gold: #b0905a; /* hairlines and accents */
+  --hair: #e6ddcb; /* light dividers */
+  --ok: #56704f;
+  --warn: #a5691e;
+  --bad: #9a3b2e;
+  --serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --sans: "Jost", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ivory);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-weight: 300;
+  line-height: 1.55;
+}
+
+.page {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 32px 24px 96px;
+}
+
+/* small uppercase labels */
+.eyebrow,
+.section-title,
+.btn,
+.rotation th {
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.eyebrow,
+.section-title {
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+
+/* ---------- hero (caseback photo) ---------- */
+.hero {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-height: min(62vh, 600px);
+  overflow: hidden;
+  background: #14110c;
+  color: var(--paper);
+  border-bottom: 1px solid var(--gold);
+}
+.hero-photos {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+} /* size container: 100cqh = the hero's height */
+.hero-photos img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  min-height: 100%;
+  object-fit: cover;
+  transform: translateY(
+    min(0px, (100cqh - 100%) / 2)
+  ); /* centred, until startHero moves it */
+  opacity: 0;
+  transition: opacity 1.6s;
+}
+.hero-photos img.show {
+  opacity: 1;
+}
+
+.hero::after {
+  /* dark layer, so the text stays readable on any photo */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(20 17 12 / 0.88),
+      rgb(20 17 12 / 0.55) 45%,
+      transparent 80%
+    ),
+    linear-gradient(0deg, rgb(20 17 12 / 0.7), transparent 60%);
+}
+.hero-text {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+.hero .eyebrow,
+.hero .summary {
+  color: #e4d9c3;
+}
+/* the photo zooms slowly while you scroll (browsers without this feature just show it still) */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* scroll(root) = the page's own scroll, not the hero box's */
+    .hero-photos {
+      animation: hero-zoom linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 70vh;
+    }
+  }
+}
+@keyframes hero-zoom {
+  to {
+    transform: scale(1.3);
+  }
+}
+
+h1 {
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: clamp(34px, 5vw, 52px);
+  line-height: 1.1;
+  margin: 0;
+}
+.summary {
+  color: var(--muted);
+  margin: 12px 0 0;
+}
+
+.status {
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+  min-height: 1.6em;
+  margin: 0 0 24px;
+}
+.status.error {
+  color: var(--bad);
+}
+
+/* ---------- wearing today ---------- */
+.worn-today {
+  text-align: center;
+  background: var(--paper);
+  border: 1px solid var(--hair);
+  padding: 28px 24px;
+  margin-bottom: 48px;
+}
+.worn-name {
+  font-family: var(--serif);
+  font-size: 32px;
+  font-weight: 500;
+  margin: 0;
+}
+.worn-meta {
+  color: var(--muted);
+  margin: 6px 0 0;
+}
+.worn-today .btn {
+  margin-top: 20px;
+}
+
+/* ---------- suggestion cards ---------- */
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 24px;
+  margin-bottom: 48px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border: 1px solid var(--hair);
+  padding: 24px;
+}
+.card:first-child {
+  border-color: var(--gold);
+}
+
+.card-img {
+  aspect-ratio: 1 / 1;
+  background: var(--ivory);
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+.card-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.card-name {
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 27px;
+  line-height: 1.15;
+  margin: 0;
+}
+.card-ref {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 4px 0 18px;
+}
+
+.match {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.match .eyebrow {
+  margin: 0;
+}
+.match-num {
+  font-family: var(--serif);
+  font-size: 38px;
+  line-height: 1;
+}
+
+.bar {
+  height: 2px;
+  background: var(--hair);
+  margin: 10px 0 18px;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+
+.reasons {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 22px;
+  font-size: 14px;
+  flex: 1;
+}
+.reasons li {
+  padding: 3px 0;
+}
+.reasons .pro::before {
+  content: "+";
+  color: var(--gold);
+  margin-right: 10px;
+}
+.reasons .con {
+  color: var(--muted);
+}
+.reasons .con::before {
+  content: "–";
+  margin-right: 10px;
+}
+
+/* ---------- loading skeleton ---------- */
+.bone {
+  background: linear-gradient(
+    90deg,
+    var(--hair) 25%,
+    var(--ivory) 50%,
+    var(--hair) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+.line {
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin: 6px 0;
+}
+.line.short {
+  width: 35%;
+}
+.line.title {
+  width: 75%;
+  height: 26px;
+  margin: 10px 0 14px;
+}
+.line.button {
+  height: 46px;
+  margin: 22px 0 0;
+}
+.line.date {
+  display: inline-block;
+  width: min(420px, 70%);
+  height: 0.7em;
+  margin: 0;
+}
+.worn-meta-bone {
+  width: min(420px, 80%);
+  margin: 14px auto 0;
+}
+.worn-btn-bone {
+  width: 164px;
+  height: 42px;
+  margin: 26px auto 0;
+}
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bone {
+    animation: none;
+  }
+}
+
+/* soft fade when a section changes (see fade() in app.js) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.35s;
+}
+
+/* ---------- buttons and select ---------- */
+.btn {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  padding: 13px 22px;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.btn:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.other {
+  text-align: center;
+  margin-bottom: 64px;
+}
+.other .eyebrow {
+  display: block;
+}
+.other-row {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+select {
+  font: inherit;
+  min-width: 280px;
+  padding: 11px 12px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--hair);
+}
+
+/* ---------- panels ---------- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 32px;
+  margin-bottom: 48px;
+}
+.panel .section-title {
+  margin-bottom: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--gold);
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: 14px;
+}
+.list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--hair);
+}
+.list li:last-child {
+  border-bottom: 0;
+}
+.list li span:last-child {
+  white-space: nowrap;
+  text-align: right;
+} /* keep dates on one line */
+
+.muted {
+  color: var(--muted);
+}
+#power li,
+#power span {
+  display: block;
+  text-align: left;
+} /* long text: time goes under the name */
+.ok {
+  color: var(--ok);
+}
+.warn {
+  color: var(--warn);
+}
+.bad {
+  color: var(--bad);
+}
+
+/* ---------- wear calendar, neglected watch, stats ---------- */
+.insights {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 48px;
+  margin-bottom: 48px;
+}
+.insights[hidden] {
+  display: none;
+}
+.neglected-panel {
+  margin-bottom: 40px;
+}
+
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0 10px;
+}
+.cal-month {
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 500;
+  margin: 0;
+}
+.cal-nav {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+.cal-nav:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.cal-dow {
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 0;
+}
+.cal-day {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 1px solid var(--hair);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  overflow: hidden;
+}
+.cal-day.today {
+  border-color: var(--gold);
+}
+button.cal-day {
+  cursor: pointer;
+  background: var(--paper);
+  color: var(--ink);
+}
+button.cal-day:hover,
+button.cal-day.picked {
+  border-color: var(--ink);
+}
+.cal-day img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cal-num,
+.cal-id {
+  position: absolute;
+  padding: 0 4px;
+  line-height: 1.5;
+}
+.cal-num {
+  top: 2px;
+  left: 2px;
+}
+.cal-id {
+  right: 2px;
+  bottom: 2px;
+  font-size: 11px;
+}
+button .cal-num,
+button .cal-id {
+  background: rgb(255 253 248 / 0.88);
+}
+.cal-detail {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 12px 0 0;
+  min-height: 1.55em;
+}
+
+.neglected {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding-top: 6px;
+}
+.neglected img {
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
+}
+.neglected p {
+  margin: 0;
+}
+.neglected-name {
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+/* ---------- rotation table ---------- */
+.rotation {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.rotation th {
+  color: var(--muted);
+  text-align: left;
+  padding: 8px;
+  border-bottom: 1px solid var(--hair);
+}
+.rotation td {
+  padding: 11px 8px;
+  border-bottom: 1px solid var(--hair);
+}
+
+@media (max-width: 800px) {
+  .insights {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
+}
+
+@media (max-width: 600px) {
+  .page {
+    padding: 24px 16px 64px;
+  }
+  .hero-text {
+    padding: 32px 16px;
+  }
+  .cal-id {
+    display: none;
+  }
+  .hero::after {
+    background: linear-gradient(
+      0deg,
+      rgb(20 17 12 / 0.92),
+      rgb(20 17 12 / 0.55) 50%,
+      transparent 90%
+    );
+  }
+  .rotation th:nth-child(1),
+  .rotation td:nth-child(1),
+  .rotation th:nth-child(3),
+  .rotation td:nth-child(3) {
+    display: none;
+  }
+  select {
+    min-width: 0;
+    width: 100%;
+  }
+}
