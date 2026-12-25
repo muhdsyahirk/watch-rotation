@@ -11,12 +11,14 @@ It runs on my own laptop with n8n and nginx in Docker. The suggestions come from
 - Shows when each mechanical watch is expected to stop, based on its power reserve
 - Warns me 90 days before a service is due
 - Shows a wear calendar, neglected watches and wear statistics
+- Shows today's watch at a glance in an iPhone widget (optional)
 
 ## How it works
 
 ```mermaid
 flowchart LR
     B[Browser] -->|port 8088| N[nginx]
+    P[iPhone widget] -->|port 8088, read only| N
     N -->|serves| D[Dashboard files]
     N -->|GET /webhook/watch| W[n8n]
     N -->|POST /webhook/wear| W
@@ -52,6 +54,7 @@ All the point values are in one table at the top of [`pick-watch.js`](n8n/code/p
 - **The browser is not trusted.** It sends only a watch ID. n8n checks it against the list of available watches and sets the date, time and other values itself.
 - **Formula injection is blocked.** Calendar text that starts with `=`, `+`, `-` or `@` is saved as plain text in the sheet.
 - **XSS is avoided.** The dashboard displays data with `textContent`, never `innerHTML`.
+- **The widget saves only what it shows.** It keeps the last pick on the phone for when I am away from home, but never my calendar events.
 - **Private data stays out of this repo.** The workflow here is a cleaned example with no credentials, email address or sheet ID.
 
 **Known limit:** the dashboard has no login and uses plain HTTP, so anyone on the same Wi-Fi can open it. It is meant for a trusted home network, not the internet.
@@ -65,7 +68,8 @@ watch-rotation/
 ├── n8n/
 │   ├── code/         Code used in the two main n8n Code nodes
 │   └── workflows/    Example workflow to import
-└── nginx/            Web server and reverse proxy settings
+├── nginx/            Web server and reverse proxy settings
+└── scriptable/       iPhone widget
 ```
 
 ## Set it up yourself
@@ -106,6 +110,15 @@ Set a watch's Status to `Available` for watches you own, or `Sample` for test da
 
 To add photos, save them as `dashboard/images/watches/<ID>.jpg` or `.png`. Without one, the dashboard shows a placeholder.
 
+**5. Add the iPhone widget (optional)**
+
+1. Install [Scriptable](https://scriptable.app/) and paste in the code from [`watch-widget.js`](scriptable/watch-widget.js).
+2. Replace `YOUR-LAPTOP-IP` with your laptop's address on the home Wi-Fi.
+3. Run it once inside the app while on that Wi-Fi. The dashboard opens; close it and the watch photos are downloaded. If you change a photo later, set `REFRESH_PHOTOS` to `true` for one run.
+4. Add a Scriptable widget to the home screen, choose the script and set **When Interacting** to **Run Script**. Tapping the widget then opens the dashboard.
+
+Away from home, the widget shows the last saved pick with its time or date.
+
 ## Built with
 
-n8n, nginx, Docker, JavaScript, HTML, CSS, Google Sheets, Google Calendar and [Open-Meteo](https://open-meteo.com/).
+n8n, nginx, Docker, JavaScript, HTML, CSS, Google Sheets, Google Calendar, Scriptable and [Open-Meteo](https://open-meteo.com/).
